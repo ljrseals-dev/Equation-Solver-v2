@@ -1,4 +1,4 @@
-# Equation Solver + TI-84 Companion
+# Equation Solver + TI-84 Companion v2
 
 Mobile-first web app that:
 
