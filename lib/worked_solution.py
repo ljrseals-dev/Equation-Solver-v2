@@ -47,8 +47,8 @@ def build_worked_solution(text, parsed, sol, symbols_list, ti_program):
     normalized = sp.Eq(residual, 0)
     if normalized != original:
         steps.append({
-            "index": len(steps), "equation_latex": latex(normalized), "rule": "expand",
-            "justification": "Moving the right-hand side to the left preserves the zero set.",
+            "index": len(steps), "equation_latex": latex(normalized), "rule": "subtract_both_sides",
+            "justification": "Subtracting the right-hand side from both sides preserves the equation.",
             "equivalence": "preserving",
             "check": {"substitution": "simplify((LHS - RHS) - normalized residual) == 0",
                       "result": sp.simplify((original.lhs-original.rhs)-residual) == 0},
@@ -100,7 +100,7 @@ def build_worked_solution(text, parsed, sol, symbols_list, ti_program):
     claim = {
         "solution_set": accepted, "domain_restrictions": sorted(restrictions),
         "extraneous_roots": extraneous,
-        "verified": bool(sol is not None and len(accepted) == len(candidates) and not extraneous
+        "verified": bool(sol is not None and len(accepted) == len(candidates)
                          and all(s["check"]["result"] is True for s in steps)),
     }
     return validate_worked_solution({
