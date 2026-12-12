@@ -11,7 +11,7 @@ function workedHtml(w){
  if(!w)return "";
  const c=w.claim||{},items=(w.steps||[]).map(s=>{
  const good=s.check?.result===true,non=s.equivalence==="non-preserving";
- return '<li class="work-step"><div class="work-equation">'+mathHtml(s.equation_latex||"")+'</div>'<span class="rule-chip">'+esc(s.rule)+'</span><span class="check-badge '+(good?"ok":non?"warn":"fail")+'">'+(non?"⚠ non-preserving":good?"✓ verified":"✗ failed")+'</span><p>'+esc(s.justification||"")+'</p><small>'+esc(s.check?.substitution||"")+'</small></li>';
+ return '<li class="work-step"><div class="work-equation">'+mathHtml(s.equation_latex||"")+'</div><span class="rule-chip">'+esc(s.rule)+'</span><span class="check-badge '+(good?"ok":non?"warn":"fail")+'">'+(non?"⚠ non-preserving":good?"✓ verified":"✗ failed")+'</span><p>'+esc(s.justification||"")+'</p><small>'+esc(s.check?.substitution||"")+'</small></li>';
  }).join("");
  return '<section class="worked"><h3>Worked Solution</h3><p>Claim: '+(c.verified?"✓ verified":"✗ not verified")+'</p><button type="button" class="show-work">Show your work</button><ol class="worked-steps hidden">'+items+'</ol><button type="button" class="verify-work">Verify</button><p class="verify-result" aria-live="polite"></p><p>Solutions: '+esc(JSON.stringify(c.solution_set||[]))+'</p><p>Domain restrictions: '+esc((c.domain_restrictions||[]).join(", ")||"None detected")+'</p><p>Extraneous roots: '+esc(JSON.stringify(c.extraneous_roots||[]))+'</p><small>'+esc(w.limits||"Not machine-verified")+'</small></section>';
 }
