@@ -50,8 +50,13 @@ class SolutionResult:
     success: bool
     error: Optional[str] = None
 
+    worked_solution: Optional[Dict[str, Any]] = None
+
     def to_dict(self) -> Dict[str, Any]:
-        return asdict(self)
+        data = asdict(self)
+        if self.worked_solution is not None:
+            data['worked_solution'] = self.worked_solution
+        return data
 
 
 def clean_input(text: str) -> str:
@@ -371,6 +376,9 @@ def solve_equation(text: str) -> SolutionResult:
             notes.append("Exact or numeric solve produced no roots. Equation may be identity, contradiction, or outside supported forms.")
         notes.append("TI-BASIC program is a template and marked untested on hardware.")
         notes.append("SymPy version used for exact solving; results are deterministic.")
+        from lib.worked_solution import build_worked_solution
+        worked = build_worked_solution(text, parsed, sol, syms, ti)
+        success = success and worked['claim']['verified']
         return SolutionResult(
             original=text,
             parsed=str(parsed),
@@ -382,6 +390,7 @@ def solve_equation(text: str) -> SolutionResult:
             method=method,
             notes=notes,
             success=success,
+            worked_solution=worked,
         )
     except Exception as e:
         return SolutionResult(
