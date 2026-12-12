@@ -83,22 +83,30 @@ def build_worked_solution(text, parsed, sol, symbols_list, ti_program):
             restrictions.append("%s != %s" % (variable, root))
 
     # E0 is represented by input. Each item in steps is a real transition.
-    normalized = sp.expand(numerator)
-    if sp.simplify((original.lhs - original.rhs) - residual) == 0 and residual != numerator:
+    # First move every equation to a residual equal to zero.
+    if sp.simplify(original.rhs) != 0:
+        _step(steps, latex(sp.Eq(residual, 0)), "subtract_both_sides",
+              "Subtracting the right-hand side from both sides preserves the equation.",
+              "preserving", "simplify((original LHS - original RHS) - residual) == 0",
+              sp.simplify((original.lhs-original.rhs)-residual) == 0)
+
+    # Clearing a nontrivial denominator is equivalent only where that
+    # denominator is nonzero; the excluded values are retained as restrictions.
+    if denominator != 1:
+        denominator_safe = (denominator.is_zero is False) or bool(restrictions)
+        clearing_check = (sp.simplify((original.lhs-original.rhs)*denominator - numerator) == 0
+                          and denominator_safe)
         _step(steps, latex(sp.Eq(numerator, 0)), "multiply_both_sides",
-              "Clearing the denominator gives the numerator equation on the restricted domain.",
-              "preserving", "Denominator is nonzero under: " + (", ".join(restrictions) or "the expression's domain"),
-              sp.simplify((original.lhs-original.rhs)*denominator - numerator) == 0 and bool(restrictions))
-    elif sp.simplify((original.lhs - original.rhs) - normalized) == 0 and normalized != original.lhs-original.rhs:
+              "Multiplying by the common denominator preserves solutions only where that denominator is nonzero.",
+              "preserving", "Verify denominator nonzero on the declared domain restrictions.",
+              clearing_check)
+
+    normalized = sp.expand(numerator)
+    if sp.simplify(normalized - numerator) != 0:
         _step(steps, latex(sp.Eq(normalized, 0)), "expand",
               "Expanding the expression preserves its value and its zeros.",
-              "preserving", "simplify(original residual - expanded residual) == 0",
-              sp.simplify((original.lhs-original.rhs)-normalized) == 0)
-    elif sp.simplify((original.lhs-original.rhs) - numerator) == 0 and numerator != original.lhs-original.rhs:
-        _step(steps, latex(sp.Eq(numerator, 0)), "subtract_both_sides",
-              "Subtracting the right-hand side from both sides preserves the equation.",
-              "preserving", "simplify((LHS - RHS) - numerator) == 0",
-              sp.simplify((original.lhs-original.rhs)-numerator) == 0)
+              "preserving", "simplify(numerator - expanded numerator) == 0",
+              sp.simplify(numerator-normalized) == 0)
 
     # A radical equality can be squared only with an explicit warning.
     radical = any(p.exp == sp.Rational(1, 2)

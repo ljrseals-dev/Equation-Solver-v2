@@ -15,9 +15,9 @@ All records in v1 are explicitly marked `original_generated` and `project-origin
 
 ## Coverage
 
-Training: non-monic factoring, fractional and irrational coefficients, complex roots, biquadratic substitution, repeated roots, shifted expressions, and symbolic parameters.
+Training: non-monic factoring, fractional and irrational coefficients, complex roots, biquadratic and nested substitutions, repeated roots, shifted expressions, and symbolic parameters.
 
-Held-out evaluation: complex discriminants, rational equations with excluded values, nested substitutions, and parameterized repeated roots.
+Held-out evaluation: complex discriminants, rational equations with cancelled factors and excluded values, nested substitutions, non-monic equations, and parameterized roots.
 
 ## Split policy
 

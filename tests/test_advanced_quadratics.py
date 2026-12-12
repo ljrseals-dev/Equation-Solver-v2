@@ -30,6 +30,21 @@ def same_solution_set(actual, expected):
     return not unmatched
 
 
+def solve_with_domain(left, right, exclusions):
+    residual = sp.together(left - right)
+    numerator, denominator = sp.fraction(residual)
+    candidates = sp.solve(numerator, X)
+    excluded_values = [parse_expr(value, evaluate=True) for value in exclusions]
+    valid = []
+    for candidate in candidates:
+        if sp.simplify(denominator.subs(X, candidate)) == 0:
+            continue
+        if any(sp.simplify(candidate - excluded) == 0 for excluded in excluded_values):
+            continue
+        valid.append(candidate)
+    return valid, denominator
+
+
 class AdvancedQuadraticCorpusTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -40,8 +55,8 @@ class AdvancedQuadraticCorpusTests(unittest.TestCase):
         ids = [record["id"] for record in self.records]
         self.assertEqual(len(ids), len(set(ids)))
         self.assertTrue(all(record["split"] in {"train", "evaluation"} for record in self.records))
-        self.assertTrue(any(record["split"] == "train" for record in self.records))
-        self.assertTrue(any(record["split"] == "evaluation" for record in self.records))
+        self.assertEqual(sum(record["split"] == "train" for record in self.records), 20)
+        self.assertEqual(sum(record["split"] == "evaluation" for record in self.records), 12)
 
     def test_every_record_has_explicit_original_provenance(self):
         for record in self.records:
@@ -55,15 +70,14 @@ class AdvancedQuadraticCorpusTests(unittest.TestCase):
         for record in self.records:
             with self.subTest(record=record["id"]):
                 left, right = parse_equation(record["equation"])
-                actual = sp.solve(sp.Eq(left, right), X)
+                actual, denominator = solve_with_domain(left, right, record["domain_exclusions"])
                 expected = [parse_expr(value, evaluate=True) for value in record["expected_solutions"]]
                 self.assertTrue(same_solution_set(actual, expected),
                                 msg=f"expected {expected}, got {actual} for {record['equation']}")
                 for excluded_text in record["domain_exclusions"]:
                     excluded = parse_expr(excluded_text, evaluate=True)
-                    self.assertFalse(any(sp.simplify(candidate - excluded) == 0 for candidate in actual))
-                    denominator = sp.denom(sp.together(left - right))
                     self.assertEqual(sp.simplify(denominator.subs(X, excluded)), 0)
+                    self.assertFalse(any(sp.simplify(candidate - excluded) == 0 for candidate in actual))
 
 
 if __name__ == "__main__":
