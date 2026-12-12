@@ -85,3 +85,49 @@ Code in this deliverable is provided as-is for the requested evaluation. Brute G
 - Equations get a SymPy-verified answer plus a TI-84 Plus CE program. Everything else gets a mode-specific answer (proof, physics with unit and limit checks, open-vs-established theory, philosophy as positions and objections).
 - Deploy on Vercel: import the repo, set `ANTHROPIC_API_KEY` (optional `ANTHROPIC_MODEL`, default `claude-sonnet-5-5`). The key stays server-side.
 - Honest limits: non-equation answers are AI-generated and not machine-verified; proofs and physics derivations should be checked. Philosophy questions get a map of positions, not a "solution". The old `app/server.py` is local-only and does not serve the chat API.
+
+## Show-Your-Work Contract (v3)
+
+Typed equation responses expose a SymPy-authored Worked Solution object:
+
+\`\`\`json
+{
+  "input": "original equation text",
+  "steps": [{
+    "index": 0,
+    "equation_latex": "SymPy LaTeX expression",
+    "rule": "closed-vocabulary rule",
+    "justification": "one-sentence mathematical reason",
+    "equivalence": "preserving",
+    "check": {"substitution": "check description", "result": true}
+  }],
+  "claim": {
+    "solution_set": [],
+    "domain_restrictions": [],
+    "extraneous_roots": [],
+    "verified": false
+  },
+  "ti84_program": "TI-BASIC text",
+  "limits": "SymPy-verified; LLM did not author the trace"
+}
+\`\`\`
+
+The closed rule vocabulary is \`add_both_sides\`, \`subtract_both_sides\`,
+\`multiply_both_sides\`, \`divide_both_sides\`, \`factor\`, \`expand\`,
+\`substitute\`, \`isolate_variable\`, \`apply_inverse_function\`, \`zero_product\`,
+\`square_both_sides\`, and \`take_sqrt_both_sides\`. Free-text rule names are
+rejected. Squaring and taking square roots are non-preserving operations and
+must be explicitly flagged when used.
+
+Every preserving transformation must have a successful symbolic check.
+Every claimed candidate is substituted into the original equation. Radical
+roots introduced by squaring are checked against the original equation and
+reported as extraneous when invalid. Denominator exclusions are reported as
+domain restrictions. \`claim.verified\` is false if any generated check fails,
+any candidate fails substitution, or the solution cannot be checked.
+
+The browser Verify control checks consistency of the server-supplied statuses;
+it does not run SymPy in JavaScript and is not an independent symbolic proof.
+Proof, physics, theory, philosophy, OCR-only, and image-derived answers remain
+**AI-generated / not machine-verified** and do not receive a fabricated W.
+Generated TI-84 programs remain **UNTESTED ON HARDWARE**.

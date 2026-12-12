@@ -1,0 +1,7 @@
+[
+  {"id":"linear","equation":"2*x + 3 = 7","expected_verified":true},
+  {"id":"quadratic","equation":"x**2 - 5*x + 6 = 0","expected_verified":true},
+  {"id":"rational","equation":"(x**2 - 1)/x = 0","expected_verified":true,"domain_restrictions":["x != 0"]},
+  {"id":"radical","equation":"sqrt(x + 1) = x - 1","expected_verified":true,"must_report_extraneous":true},
+  {"id":"broken_step","equation":"x + 1 = 2","expected_verified":false,"purpose":"false preserving step must fail"}
+]

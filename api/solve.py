@@ -13,7 +13,8 @@ class handler(BaseHTTPRequestHandler):
             eq = json.loads(self.rfile.read(n).decode()).get("equation", "").strip()
             if not eq:
                 return self._send(400, {"error": "equation required"})
-            self._send(200, solve_equation(eq).to_dict())
+            result = solve_equation(eq).to_dict()
+            self._send(200, result)
         except Exception as e:
             self._send(500, {"error": str(e)})
 
