@@ -88,7 +88,7 @@ def build_worked_solution(text, parsed, sol, symbols_list, ti_program):
         _step(steps, latex(sp.Eq(numerator, 0)), "multiply_both_sides",
               "Clearing the denominator gives the numerator equation on the restricted domain.",
               "preserving", "Denominator is nonzero under: " + (", ".join(restrictions) or "the expression's domain"),
-              denominator != 0)
+              sp.simplify((original.lhs-original.rhs)*denominator - numerator) == 0 and bool(restrictions))
     elif sp.simplify((original.lhs - original.rhs) - normalized) == 0 and normalized != original.lhs-original.rhs:
         _step(steps, latex(sp.Eq(normalized, 0)), "expand",
               "Expanding the expression preserves its value and its zeros.",
@@ -141,6 +141,22 @@ def build_worked_solution(text, parsed, sol, symbols_list, ti_program):
                   "Solving each linear factor equation isolates the variable.",
                   "preserving", "Substitute each isolated root into the factored equation.",
                   all(sp.simplify(factored.subs(variable, root)) == 0 for root in linear_roots))
+    elif variable is not None:
+        try:
+            polynomial = sp.Poly(factored, variable)
+            if polynomial.degree() == 1:
+                isolated_roots = sp.solve(factored, variable)
+                if isolated_roots:
+                    isolated = r"\\quad\\text{or}\\quad".join(
+                        latex(sp.Eq(variable, root)) for root in isolated_roots
+                    )
+                    _step(steps, isolated, "isolate_variable",
+                          "Solving the linear equation isolates the variable.",
+                          "preserving", "Substitute the isolated root into the normalized equation.",
+                          all(sp.simplify(factored.subs(variable, root)) == 0
+                              for root in isolated_roots))
+        except (sp.PolynomialError, TypeError, ValueError):
+            pass
 
     solver_candidates = sol if isinstance(sol, list) else ([] if sol is None else [sol])
     candidate_values = []
