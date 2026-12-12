@@ -194,7 +194,8 @@ def build_worked_solution(text, parsed, sol, symbols_list, ti_program):
     # Solver result must be completely represented; do not claim verified for
     # implicit/infinite/system solutions this scalar trace cannot enumerate.
     expected_count = len(solver_candidates)
-    complete = bool(solver_candidates) and len(accepted) == expected_count
+    complete = (bool(solver_candidates) and variable is not None and len(equations) == 1
+                and len(accepted) == expected_count)
     if radical:
         complete = complete and bool(candidate_checks)
     claim = {
