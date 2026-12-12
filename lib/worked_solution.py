@@ -186,7 +186,7 @@ def build_worked_solution(text, parsed, sol, symbols_list, ti_program):
         "extraneous_roots": extraneous,
         "candidate_checks": candidate_checks,
         "candidate_checks_complete": complete,
-        "verified": complete and all(c["result"] for c in candidate_checks)
+        "verified": complete and all(c["result"] or c["candidate"] in extraneous for c in candidate_checks)
                     and all(s["check"]["result"] is True for s in steps
                             if s["equivalence"] == "preserving"),
     }
