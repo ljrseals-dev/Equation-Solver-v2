@@ -88,24 +88,26 @@ Code in this deliverable is provided as-is for the requested evaluation. Brute G
 
 ## Show-Your-Work Contract (v3)
 
-Typed equation responses expose a SymPy-authored Worked Solution object:
+Typed equation responses expose a SymPy-generated Worked Solution object. The original equation E0 is retained in \`input\`; each item in \`steps\` is an actual transformation E(i-1) → Ei, numbered from 1.
 
 \`\`\`json
 {
-  "input": "original equation text",
+  "input": "x**2 - 5*x + 6 = 0",
   "steps": [{
-    "index": 0,
-    "equation_latex": "SymPy LaTeX expression",
-    "rule": "closed-vocabulary rule",
-    "justification": "one-sentence mathematical reason",
+    "index": 1,
+    "equation_latex": "(x - 2)(x - 3) = 0",
+    "rule": "factor",
+    "justification": "Factoring rewrites the expression without changing its zero set.",
     "equivalence": "preserving",
-    "check": {"substitution": "check description", "result": true}
+    "check": {"substitution": "SymPy symbolic equivalence check", "result": true}
   }],
   "claim": {
-    "solution_set": [],
+    "solution_set": ["2", "3"],
     "domain_restrictions": [],
     "extraneous_roots": [],
-    "verified": false
+    "candidate_checks": [],
+    "candidate_checks_complete": true,
+    "verified": true
   },
   "ti84_program": "TI-BASIC text",
   "limits": "SymPy-verified; LLM did not author the trace"
@@ -115,19 +117,21 @@ Typed equation responses expose a SymPy-authored Worked Solution object:
 The closed rule vocabulary is \`add_both_sides\`, \`subtract_both_sides\`,
 \`multiply_both_sides\`, \`divide_both_sides\`, \`factor\`, \`expand\`,
 \`substitute\`, \`isolate_variable\`, \`apply_inverse_function\`, \`zero_product\`,
-\`square_both_sides\`, and \`take_sqrt_both_sides\`. Free-text rule names are
-rejected. Squaring and taking square roots are non-preserving operations and
-must be explicitly flagged when used.
+\`square_both_sides\`, and \`take_sqrt_both_sides\`. No free-text rule names are accepted.
+Squaring and taking square roots are explicitly marked non-preserving. Any candidates
+introduced by these operations must be checked against the original equation and
+invalid candidates listed in \`extraneous_roots\`.
 
-Every preserving transformation must have a successful symbolic check.
-Every claimed candidate is substituted into the original equation. Radical
-roots introduced by squaring are checked against the original equation and
-reported as extraneous when invalid. Denominator exclusions are reported as
-domain restrictions. \`claim.verified\` is false if any generated check fails,
-any candidate fails substitution, or the solution cannot be checked.
+For every preserving step, the implementation must supply a successful SymPy check.
+Every reported solution candidate is substituted into the original equation E0.
+The claim is verified only when candidate checking is complete, every accepted
+candidate passes, every extraneous candidate is explicitly identified, and every
+preserving step check succeeds. Unsupported or incompletely represented cases
+must remain unverified.
 
-The browser Verify control checks consistency of the server-supplied statuses;
+The browser Verify control checks the supplied trace/check ledger for consistency;
 it does not run SymPy in JavaScript and is not an independent symbolic proof.
-Proof, physics, theory, philosophy, OCR-only, and image-derived answers remain
-**AI-generated / not machine-verified** and do not receive a fabricated W.
+Proof, physics, theory, philosophy, and image/OCR-derived answers remain
+**AI-generated / not machine-verified** and do not receive a fabricated W object.
+Philosophy remains a map of positions and objections, not a solved equation.
 Generated TI-84 programs remain **UNTESTED ON HARDWARE**.
