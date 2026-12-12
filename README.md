@@ -135,3 +135,16 @@ Proof, physics, theory, philosophy, and image/OCR-derived answers remain
 **AI-generated / not machine-verified** and do not receive a fabricated W object.
 Philosophy remains a map of positions and objections, not a solved equation.
 Generated TI-84 programs remain **UNTESTED ON HARDWARE**.
+
+
+## Advanced Quadratic Corpus (v1)
+
+The advanced-quadratics seed corpus is stored in `data/advanced_quadratics.jsonl`. It covers non-monic and fractional-coefficient equations, exact radicals, complex roots, repeated roots, biquadratic and nested substitutions, shifted expressions, symbolic parameters, and rational equations with domain exclusions.
+
+The records are split into `train` and held-out `evaluation` sets. All current records are original generated fixtures, not textbook excerpts; their provenance and license fields say so explicitly. No publisher-authored worked solution is claimed. The exact symbolic fixture tests use SymPy; no model weights are created or implied by this corpus.
+
+See [docs/ADVANCED_QUADRATIC_CORPUS.md](docs/ADVANCED_QUADRATIC_CORPUS.md). Run the corpus checks with:
+
+```sh
+python -m unittest discover -s tests -p 'test_advanced_quadratics.py' -v
+```
