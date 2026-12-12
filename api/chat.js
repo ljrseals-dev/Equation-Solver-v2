@@ -1,37 +1,62 @@
-// Vercel serverless function. Set ANTHROPIC_API_KEY in Vercel env vars (never in client code).
-const SYSTEM = `You are a rigorous reasoning assistant for math, physics, theorems, theoretical work, and philosophy.
-First classify the question, then answer in the matching mode:
-- COMPUTATION: solve step by step, show the substitution check. If a "SymPy verified result" is supplied, treat it as ground truth, explain it, and never contradict it. If the user asks for a TI-84 Plus CE program, give TI-BASIC and label it untested on hardware.
-- THEOREM/PROOF: state the theorem exactly with its hypotheses, give the proof or a clear proof sketch, name the key idea, and say where hypotheses are used.
-- PHYSICS: define variables and units, state assumptions, derive symbolically before plugging numbers, do a dimensional check and a limiting-case check.
-- THEORETICAL/OPEN: separate what is established, what is conjectured, and what is unknown. Do not present speculation as fact.
-- PHILOSOPHY: no single solution exists. Give the strongest versions of the main positions, key arguments and objections, and where the real disagreement lies. Offer a view only if asked, labelled as such.
-Rules: be honest about uncertainty and say "I'm not sure" when true. Never invent citations, theorem names, or numbers. Show work compactly. Use plain text math (x^2, sqrt(x)) unless asked for LaTeX. If an image is attached, first transcribe what you read, then answer; flag anything unclear.`;
+// Vercel serverless function. ANTHROPIC_API_KEY stays server-side.
+const SYSTEM = \`You are a rigorous reasoning assistant.
+For typed equations, narrate only the supplied SymPy Worked Solution W. Never invent, reorder, repair, or add algebraic steps or rules. State verification failures plainly.
+For proofs: state assumptions, hypotheses, proof, and what would falsify the claim.
+For physics: state assumptions, variables, units, dimensional and limiting-case checks, and what would falsify the result.
+For theory: separate established facts, conjectures, and unknowns.
+For philosophy: present positions and strongest objections; philosophy is a map, not a solved equation.
+Non-equation answers are AI-generated / not machine-verified. Be candid; never invent citations or numbers.\`;
 
+function isEquation(s) {
+  return typeof s === "string" && s.includes("=") && s.length < 240 &&
+    /^[\\w\\s^*/+\\-().=,;<>|]+$/.test(s);
+}
+async function solveTypedEquation(equation) {
+  const origin = process.env.VERCEL_URL ? "https://" + process.env.VERCEL_URL :
+    "http://localhost:" + (process.env.PORT || 3000);
+  const response = await fetch(origin + "/api/solve", {
+    method: "POST", headers: {"content-type":"application/json"},
+    body: JSON.stringify({equation})
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "SymPy solve failed");
+  return result;
+}
 module.exports = async (req, res) => {
   res.setHeader("Content-Type", "application/json");
-  if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
+  if (req.method !== "POST") return res.status(405).json({error:"POST only"});
   const key = process.env.ANTHROPIC_API_KEY;
-  if (!key) return res.status(500).json({ error: "ANTHROPIC_API_KEY is not set on the server." });
+  if (!key) return res.status(500).json({error:"ANTHROPIC_API_KEY is not set on the server."});
   try {
     const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
     const messages = (body.messages || []).slice(-20);
-    if (!messages.length) return res.status(400).json({ error: "messages required" });
-    const r = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({
-        model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5",
-        max_tokens: 2000,
-        system: SYSTEM,
-        messages,
-      }),
+    if (!messages.length) return res.status(400).json({error:"messages required"});
+    let worked = null;
+    const last = messages[messages.length-1];
+    if (typeof last.content === "string" && isEquation(last.content.trim())) {
+      const equation = last.content.trim();
+      worked = await solveTypedEquation(equation);
+      last.content = "Typed equation: " + equation +
+        "\n\nAuthoritative SymPy Worked Solution W (do not add steps):\n" +
+        JSON.stringify(worked.worked_solution || null) +
+        "\nSolver summary: " + (worked.answer || "unavailable");
+    }
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method:"POST",
+      headers:{"content-type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01"},
+      body:JSON.stringify({
+        model:process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5",
+        max_tokens:2000, system:SYSTEM, messages
+      })
     });
-    const data = await r.json();
-    if (!r.ok) return res.status(r.status).json({ error: data.error?.message || "API error" });
-    const text = (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n");
-    res.status(200).json({ reply: text });
+    const data = await response.json();
+    if (!response.ok) return res.status(response.status).json({error:data.error?.message || "API error"});
+    const reply=(data.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("\n");
+    return res.status(200).json({
+      reply, worked_solution:worked?.worked_solution || null,
+      solver_success:worked?.success ?? null
+    });
   } catch (e) {
-    res.status(500).json({ error: String(e.message || e) });
+    return res.status(500).json({error:String(e.message || e)});
   }
 };
