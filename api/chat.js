@@ -9,7 +9,7 @@ Non-equation answers are AI-generated / not machine-verified. Be candid; never i
 
 function isEquation(s) {
   return typeof s === "string" && s.includes("=") && s.length < 240 &&
-    /^[\\w\\s^*/+\\-().=,;<>|]+$/.test(s);
+    /^[\w\s^*/+\-().=,;<>|]+$/.test(s);
 }
 async function solveTypedEquation(equation) {
   const origin = process.env.VERCEL_URL ? "https://" + process.env.VERCEL_URL :
