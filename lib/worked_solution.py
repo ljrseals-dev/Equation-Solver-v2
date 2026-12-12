@@ -66,7 +66,8 @@ def build_worked_solution(text, parsed, sol, symbols_list, ti_program):
     denominator = sp.denom(sp.together(original.lhs-original.rhs))
     if denominator != 1:
         for root in sp.solve(denominator):
-            restrictions.add("%s != 0" % root)
+            for symbol in sorted(denominator.free_symbols, key=str):
+                restrictions.add("%s != %s" % (symbol, root))
     candidates = sol if isinstance(sol, list) else ([] if sol is None else [sol])
     accepted, extraneous = [], []
     variable = sp.Symbol(symbols_list[0]) if len(symbols_list) == 1 else None
@@ -82,6 +83,20 @@ def build_worked_solution(text, parsed, sol, symbols_list, ti_program):
                 valid = False
         rendered = {str(k): str(v) for k, v in candidate.items()} if isinstance(candidate, dict) else str(candidate)
         (accepted if valid else extraneous).append(rendered)
+    # Radical equations: enumerate roots introduced by squaring, then retain
+    # invalid candidates explicitly as extraneous rather than silently dropping them.
+    if original.lhs.has(sp.Pow) or original.rhs.has(sp.Pow):
+        if any(power.exp == sp.Rational(1, 2) for power in (original.lhs.atoms(sp.Pow) | original.rhs.atoms(sp.Pow))):
+            try:
+                squared_candidates = sp.solve(sp.expand(original.lhs**2-original.rhs**2), variable) if variable is not None else []
+                for candidate in squared_candidates:
+                    if str(candidate) in [str(v) for v in accepted+extraneous]:
+                        continue
+                    valid = sp.simplify((original.lhs-original.rhs).subs({variable:candidate})) == 0
+                    rendered = str(candidate)
+                    (accepted if valid else extraneous).append(rendered)
+            except Exception:
+                pass
     claim = {
         "solution_set": accepted, "domain_restrictions": sorted(restrictions),
         "extraneous_roots": extraneous,
