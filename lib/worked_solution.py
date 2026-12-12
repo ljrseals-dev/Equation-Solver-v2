@@ -1,3 +1,4 @@
+# © 2026 Lewis James Seals
 """SymPy-generated, fail-closed worked-solution traces."""
 import sympy as sp
 from sympy import latex
