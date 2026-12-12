@@ -147,7 +147,7 @@ def build_worked_solution(text, parsed, sol, symbols_list, ti_program):
             if polynomial.degree() == 1:
                 isolated_roots = sp.solve(factored, variable)
                 if isolated_roots:
-                    isolated = r"\\quad\\text{or}\\quad".join(
+                    isolated = r"\quad\text{or}\quad".join(
                         latex(sp.Eq(variable, root)) for root in isolated_roots
                     )
                     _step(steps, isolated, "isolate_variable",
