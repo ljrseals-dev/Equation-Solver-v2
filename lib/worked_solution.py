@@ -1,4 +1,4 @@
-"""SymPy-authored, fail-closed worked-solution contract."""
+"""SymPy-generated, fail-closed worked-solution traces."""
 import sympy as sp
 from sympy import latex
 
@@ -13,97 +13,185 @@ NON_PRESERVING = frozenset({"square_both_sides", "take_sqrt_both_sides"})
 
 def validate_worked_solution(worked):
     failures = []
-    for i, step in enumerate(worked.get("steps", [])):
+    steps = worked.get("steps", [])
+    for expected, step in enumerate(steps, 1):
+        if step.get("index") != expected:
+            failures.append("Step index sequence is not contiguous from 1.")
         if step.get("rule") not in RULES:
-            failures.append("Step %s: rule outside closed vocabulary." % i)
-        if step.get("equivalence") not in ("preserving", "non-preserving"):
-            failures.append("Step %s: invalid equivalence classification." % i)
-        if step.get("equivalence") == "preserving" and step.get("check", {}).get("result") is not True:
-            failures.append("Step %s: preserving transformation not verified." % i)
-        if step.get("equivalence") == "non-preserving" and step.get("rule") not in NON_PRESERVING:
-            failures.append("Step %s: invalid non-preserving rule." % i)
+            failures.append("Step %s: rule outside closed vocabulary." % expected)
+        eq_type = step.get("equivalence")
+        rule = step.get("rule")
+        if eq_type not in ("preserving", "non-preserving"):
+            failures.append("Step %s: invalid equivalence classification." % expected)
+        if eq_type == "non-preserving" and rule not in NON_PRESERVING:
+            failures.append("Step %s: only squaring or square-root extraction may be non-preserving." % expected)
+        if eq_type == "preserving" and step.get("check", {}).get("result") is not True:
+            failures.append("Step %s: preserving transformation not verified." % expected)
+        if step.get("check", {}).get("result") is False:
+            failures.append("Step %s: explicit check failed." % expected)
     claim = worked.setdefault("claim", {})
-    if not worked.get("steps"):
-        failures.append("No trace steps supplied.")
-    if any(s.get("check", {}).get("result") is False for s in worked.get("steps", [])):
-        failures.append("At least one step check failed.")
+    if not steps:
+        failures.append("No transformation trace supplied.")
+    if claim.get("extraneous_roots") and not any(
+        s.get("rule") in NON_PRESERVING for s in steps
+    ):
+        failures.append("Extraneous roots reported without an explicit non-preserving step.")
+    if not claim.get("candidate_checks_complete", False):
+        failures.append("Original-equation candidate checks are incomplete.")
     claim["verified"] = bool(claim.get("verified")) and not failures
     if failures:
         claim["verification_failures"] = failures
     return worked
 
 
-def build_worked_solution(text, parsed, sol, symbols_list, ti_program):
-    eqs = parsed if isinstance(parsed, list) else [parsed]
-    steps = []
-    original = eqs[0]
+def _step(steps, equation, rule, justification, equivalence, description, result):
     steps.append({
-        "index": 0, "equation_latex": latex(original), "rule": "substitute",
-        "justification": "SymPy parsed the supplied equation; this is the reference state.",
-        "equivalence": "preserving",
-        "check": {"substitution": "Initial reference state; no preceding transformation.", "result": True},
+        "index": len(steps) + 1,
+        "equation_latex": equation,
+        "rule": rule,
+        "justification": justification,
+        "equivalence": equivalence,
+        "check": {"substitution": description, "result": bool(result)},
     })
-    residual = sp.expand(original.lhs - original.rhs)
-    normalized = sp.Eq(residual, 0)
-    if normalized != original:
-        steps.append({
-            "index": len(steps), "equation_latex": latex(normalized), "rule": "subtract_both_sides",
-            "justification": "Subtracting the right-hand side from both sides preserves the equation.",
-            "equivalence": "preserving",
-            "check": {"substitution": "simplify((LHS - RHS) - normalized residual) == 0",
-                      "result": sp.simplify((original.lhs-original.rhs)-residual) == 0},
-        })
-    factored = sp.factor(residual)
-    if factored != residual:
-        steps.append({
-            "index": len(steps), "equation_latex": latex(sp.Eq(factored, 0)), "rule": "factor",
-            "justification": "Factoring preserves the polynomial expression and its zeros.",
-            "equivalence": "preserving",
-            "check": {"substitution": "simplify(expanded residual - factored residual) == 0",
-                      "result": sp.simplify(residual-factored) == 0},
-        })
-    restrictions = set()
-    denominator = sp.denom(sp.together(original.lhs-original.rhs))
-    if denominator != 1:
-        for root in sp.solve(denominator):
-            for symbol in sorted(denominator.free_symbols, key=str):
-                restrictions.add("%s != %s" % (symbol, root))
-    candidates = sol if isinstance(sol, list) else ([] if sol is None else [sol])
-    accepted, extraneous = [], []
+
+
+def _candidate_substitution(equations, candidate, variable):
+    substitutions = candidate if isinstance(candidate, dict) else {variable: candidate}
+    if not substitutions:
+        return False
+    for equation in equations:
+        try:
+            value = sp.simplify((equation.lhs - equation.rhs).subs(substitutions))
+            if value != 0:
+                return False
+        except Exception:
+            return False
+    return True
+
+
+def build_worked_solution(text, parsed, sol, symbols_list, ti_program):
+    equations = parsed if isinstance(parsed, list) else [parsed]
+    steps = []
+    original = equations[0]
     variable = sp.Symbol(symbols_list[0]) if len(symbols_list) == 1 else None
-    for candidate in candidates:
-        substitutions = candidate if isinstance(candidate, dict) else ({variable: candidate} if variable is not None else {})
-        if not substitutions:
+    residual = sp.together(original.lhs - original.rhs)
+    numerator, denominator = sp.fraction(residual)
+    restrictions = []
+    if denominator != 1 and variable is not None:
+        for root in sp.solve(denominator, variable):
+            restrictions.append("%s != %s" % (variable, root))
+
+    # E0 is represented by input. Each item in steps is a real transition.
+    normalized = sp.expand(numerator)
+    if sp.simplify((original.lhs - original.rhs) - residual) == 0 and residual != numerator:
+        _step(steps, latex(sp.Eq(numerator, 0)), "multiply_both_sides",
+              "Clearing the denominator gives the numerator equation on the restricted domain.",
+              "preserving", "Denominator is nonzero under: " + (", ".join(restrictions) or "the expression's domain"),
+              denominator != 0)
+    elif sp.simplify((original.lhs - original.rhs) - normalized) == 0 and normalized != original.lhs-original.rhs:
+        _step(steps, latex(sp.Eq(normalized, 0)), "expand",
+              "Expanding the expression preserves its value and its zeros.",
+              "preserving", "simplify(original residual - expanded residual) == 0",
+              sp.simplify((original.lhs-original.rhs)-normalized) == 0)
+    elif sp.simplify((original.lhs-original.rhs) - numerator) == 0 and numerator != original.lhs-original.rhs:
+        _step(steps, latex(sp.Eq(numerator, 0)), "subtract_both_sides",
+              "Subtracting the right-hand side from both sides preserves the equation.",
+              "preserving", "simplify((LHS - RHS) - numerator) == 0",
+              sp.simplify((original.lhs-original.rhs)-numerator) == 0)
+
+    # A radical equality can be squared only with an explicit warning.
+    radical = any(p.exp == sp.Rational(1, 2)
+                  for side in (original.lhs, original.rhs) for p in side.atoms(sp.Pow))
+    solve_expression = numerator
+    if radical:
+        squared_left = sp.expand(original.lhs ** 2)
+        squared_right = sp.expand(original.rhs ** 2)
+        squared_residual = sp.expand(squared_left - squared_right)
+        _step(steps, latex(sp.Eq(squared_left, squared_right)), "square_both_sides",
+              "Squaring both sides creates a candidate equation but may introduce extraneous roots.",
+              "non-preserving", "Both sides squared using SymPy; candidates must be checked in the original equation.",
+              sp.simplify(squared_residual - (squared_left-squared_right)) == 0)
+        solve_expression = squared_residual
+
+    factored = sp.factor(solve_expression)
+    if factored != solve_expression:
+        _step(steps, latex(sp.Eq(factored, 0)), "factor",
+              "Factoring rewrites the expression without changing its zero set.",
+              "preserving", "simplify(expanded expression - factored expression) == 0",
+              sp.simplify(solve_expression-factored) == 0)
+
+    # Show zero-product and isolation when SymPy confirms a product of linear factors.
+    linear_roots = []
+    if variable is not None and factored.is_Mul:
+        factors = list(factored.as_ordered_factors())
+        if factors and all(sp.Poly(f, variable).degree() == 1 for f in factors):
+            linear_roots = [sp.solve(f, variable)[0] for f in factors]
+            disjunction = r"\quad\text{or}\quad".join(
+                latex(sp.Eq(f, 0)) for f in factors
+            )
+            _step(steps, disjunction, "zero_product",
+                  "A product is zero exactly when at least one factor is zero.",
+                  "preserving", "Compare exact roots of the product and its linear factors.",
+                  set(linear_roots) == set(sp.solve(factored, variable)))
+            isolated = r"\quad\text{or}\quad".join(
+                latex(sp.Eq(variable, root)) for root in linear_roots
+            )
+            _step(steps, isolated, "isolate_variable",
+                  "Solving each linear factor equation isolates the variable.",
+                  "preserving", "Substitute each isolated root into the factored equation.",
+                  all(sp.simplify(factored.subs(variable, root)) == 0 for root in linear_roots))
+
+    solver_candidates = sol if isinstance(sol, list) else ([] if sol is None else [sol])
+    candidate_values = []
+    for candidate in solver_candidates:
+        if isinstance(candidate, dict):
+            candidate_values.append(candidate.get(variable, candidate) if variable else candidate)
+        else:
+            candidate_values.append(candidate)
+
+    # Include all roots of the squared equation so extraneous roots are visible.
+    if radical and variable is not None:
+        try:
+            for value in sp.solve(solve_expression, variable):
+                if value not in candidate_values:
+                    candidate_values.append(value)
+        except Exception:
+            pass
+
+    accepted, extraneous, candidate_checks = [], [], []
+    seen = set()
+    for candidate in candidate_values:
+        key = sp.srepr(candidate)
+        if key in seen:
             continue
-        valid = True
-        for equation in eqs:
-            try:
-                valid = valid and sp.simplify((equation.lhs-equation.rhs).subs(substitutions)) == 0
-            except Exception:
-                valid = False
-        rendered = {str(k): str(v) for k, v in candidate.items()} if isinstance(candidate, dict) else str(candidate)
+        seen.add(key)
+        valid = _candidate_substitution(equations, candidate, variable)
+        rendered = str(candidate)
+        candidate_checks.append({
+            "candidate": rendered,
+            "substitution": "Substitute into original input equation E0.",
+            "result": valid,
+        })
         (accepted if valid else extraneous).append(rendered)
-    # Radical equations: enumerate roots introduced by squaring, then retain
-    # invalid candidates explicitly as extraneous rather than silently dropping them.
-    if original.lhs.has(sp.Pow) or original.rhs.has(sp.Pow):
-        if any(power.exp == sp.Rational(1, 2) for power in (original.lhs.atoms(sp.Pow) | original.rhs.atoms(sp.Pow))):
-            try:
-                squared_candidates = sp.solve(sp.expand(original.lhs**2-original.rhs**2), variable) if variable is not None else []
-                for candidate in squared_candidates:
-                    if str(candidate) in [str(v) for v in accepted+extraneous]:
-                        continue
-                    valid = sp.simplify((original.lhs-original.rhs).subs({variable:candidate})) == 0
-                    rendered = str(candidate)
-                    (accepted if valid else extraneous).append(rendered)
-            except Exception:
-                pass
+
+    # Solver result must be completely represented; do not claim verified for
+    # implicit/infinite/system solutions this scalar trace cannot enumerate.
+    expected_count = len(solver_candidates)
+    complete = bool(solver_candidates) and len(accepted) == expected_count
+    if radical:
+        complete = complete and bool(candidate_checks)
     claim = {
-        "solution_set": accepted, "domain_restrictions": sorted(restrictions),
+        "solution_set": accepted,
+        "domain_restrictions": sorted(set(restrictions)),
         "extraneous_roots": extraneous,
-        "verified": bool(sol is not None and len(accepted) == len(candidates)
-                         and all(s["check"]["result"] is True for s in steps)),
+        "candidate_checks": candidate_checks,
+        "candidate_checks_complete": complete,
+        "verified": complete and all(c["result"] for c in candidate_checks)
+                    and all(s["check"]["result"] is True for s in steps
+                            if s["equivalence"] == "preserving"),
     }
     return validate_worked_solution({
-        "input": text, "steps": steps, "claim": claim, "ti84_program": ti_program,
+        "input": text, "steps": steps, "claim": claim,
+        "ti84_program": ti_program,
         "limits": "SymPy-verified; LLM did not author the trace",
     })
