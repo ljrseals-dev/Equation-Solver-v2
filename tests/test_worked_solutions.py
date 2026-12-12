@@ -30,8 +30,14 @@ class WorkedSolutionTests(unittest.TestCase):
                     self.assertIn(step.get("rule"), RULES)
                     self.assertTrue(step["check"]["result"] is True or
                                     step["equivalence"] == "non-preserving")
+                if fixture["id"] == "quadratic":
+                    rules = [step["rule"] for step in worked.get("steps", [])]
+                    self.assertIn("factor", rules)
+                    self.assertIn("zero_product", rules)
+                    self.assertIn("isolate_variable", rules)
                 if fixture.get("must_report_extraneous"):
                     self.assertTrue(claim.get("extraneous_roots"), claim)
+                    self.assertIn("square_both_sides", [step["rule"] for step in worked.get("steps", [])])
                 for restriction in fixture.get("domain_restrictions", []):
                     self.assertIn(restriction, claim.get("domain_restrictions", []))
 
